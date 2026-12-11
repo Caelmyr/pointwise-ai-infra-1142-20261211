@@ -33,11 +33,18 @@ class TestMarking(TestCase):
     def test_reader_rejects_a_wrong_protocol_even_for_valid_orders(self):
         self.state['labels']['bp'] = single(self.state, fixture('label-b'), 'old')
         self.assertFalse(geometric_order(self.state, ['ap', 'bp'])['dictionary_available'])
+        # The pallet entry must itself refuse to combine the signed labels;
+        # offline readers and the check entry keep rejecting forged documents.
+        with self.assertRaisesRegex(YardError, 'do not share one dictionary'):
+            pallet(self.state, ['ap', 'bp'])
         for candidate in ('old', 'new'):
             bad = {'edition': candidate, 'orders': ['ap', 'bp'],
                    'wires': [self.a['wire'], self.state['labels']['bp']['wire']]}
             with self.subTest(edition=candidate), self.assertRaisesRegex(YardError, 'mixed dictionaries'):
                 read_pallet(bad)
+            with self.subTest(edition=('check-' + candidate)), \
+                    self.assertRaisesRegex(YardError, 'mixed dictionaries'):
+                inspect_pallet(self.state, bad)
         mask = signed_positions(self.state, {'orders': ['ap', 'bp'], 'edition': 'new'})
         self.assertEqual([item['readable'] for item in mask['positions']], [True, False])
 

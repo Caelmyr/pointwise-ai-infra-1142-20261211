@@ -43,7 +43,11 @@ class TestDispatch(TestCase):
         edited['proof']['lines'][0]['tail'] = '1/1024'
         with self.assertRaisesRegex(YardError, 'does not agree'):
             accept_plan(state, edited)
-        self.assertTrue(eligible_reuse(state, plan)['single_dictionary'])
+        # Mixed evidence leaves B on the old dictionary, so the local route
+        # itself is split; the independent case is the single-dictionary plan.
+        self.assertFalse(eligible_reuse(state, plan)['single_dictionary'])
+        independent = build_plan(ready('independent'))
+        self.assertTrue(eligible_reuse(ready('independent'), independent)['single_dictionary'])
         self.assertFalse(eligible_reuse(state, plan)['already_activated'])
 
     def test_previous_export_cannot_activate_after_mould_declaration(self):
@@ -61,12 +65,16 @@ class TestDispatch(TestCase):
         state = ready()
         self.assertEqual(active_edition(state, 'A'), 'old')
         self.assertEqual(installed(state)['lines_by_edition'], {'old': ['A', 'B']})
+        # B's six casts share one mould root, so only A earns the new dictionary.
         target = build_plan(state)
         self.assertEqual(planned_switches(state, target)['changes'],
-                         [{'line': 'A', 'from': 'old', 'to': 'new'}, {'line': 'B', 'from': 'old', 'to': 'new'}])
+                         [{'line': 'A', 'from': 'old', 'to': 'new'}])
         state['plan'] = target
         self.assertEqual(peek(state, 'A')['edition'], 'new')
-        self.assertTrue(group_fit(state, ['B', 'A'])['single_dictionary'])
+        self.assertFalse(group_fit(state, ['B', 'A'])['single_dictionary'])
+        independent = ready('independent')
+        independent['plan'] = build_plan(independent)
+        self.assertTrue(group_fit(independent, ['B', 'A'])['single_dictionary'])
         with self.assertRaisesRegex(YardError, 'not registered'):
             group_fit(state, ['B', 'D'])
 

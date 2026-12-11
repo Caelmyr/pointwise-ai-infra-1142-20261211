@@ -33,6 +33,12 @@ def pallet(state, orders):
     if len(set(orders)) != len(orders) or any(order not in state['labels'] for order in orders):
         raise YardError("pallet needs different signed orders from this yard")
     rows = [state['labels'][order] for order in orders]
+    editions = {row['edition'] for row in rows}
+    if len(editions) > 1:
+        blockers = sorted((order, row['edition']) for order, row in zip(orders, rows))
+        raise YardError(
+            "signed labels do not share one dictionary; pallet cannot be combined: "
+            + ", ".join(f"{order} uses {edition}" for order, edition in blockers))
     return {'edition': rows[0]['edition'], 'orders': orders, 'wires': [row['wire'] for row in rows]}
 
 
@@ -55,14 +61,19 @@ def read_pallet(doc):
 
 def geometric_order(state, orders):
     """Show signed positions for the loading crew before pallet export."""
-    doc = pallet(state, orders)
+    if not isinstance(orders, list) or len(orders) < 2:
+        raise YardError("pallet needs two or more signed orders")
+    names = [ident(order) for order in orders]
+    if len(set(names)) != len(names) or any(order not in state['labels'] for order in names):
+        raise YardError("pallet needs different signed orders from this yard")
     found = []
-    for order in doc['orders']:
+    for order in names:
         slip = state['labels'][order]
         found.append({'order': order, 'line': slip['line'], 'edition': slip['edition'],
                       'position': len(found), 'epoch': slip['epoch']})
     edition_set = {entry['edition'] for entry in found}
-    return {'positions': found, 'dictionary_available': len(edition_set) == 1}
+    return {'positions': found, 'dictionary_available': len(edition_set) == 1,
+            'blocked': sorted(entry['order'] for entry in found) if len(edition_set) > 1 else []}
 
 
 def formats():

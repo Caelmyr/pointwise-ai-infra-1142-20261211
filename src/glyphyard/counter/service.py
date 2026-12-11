@@ -13,6 +13,23 @@ from ..trial import report
 from ..trial import attainable, candidate_cases, compare_reports, decision_table, recorded_directions, sensitivity
 
 
+def reconcile_plan(state):
+    """Rebuild the deployed commitment from current evidence after a merge.
+
+    A same-source declaration can invalidate previously accepted evidence.
+    Existing labels stay signed on their original dictionary and replay byte
+    for byte, while the active route is reconciled so the next label follows
+    evidence that is still valid, without a manual activation step.
+    """
+    active = state['plan']
+    if active is None:
+        return None
+    refreshed = build_plan(state, active['mode'])
+    state['plan'] = refreshed
+    append_event(state, 'activate', refreshed['epoch'])
+    return refreshed
+
+
 class Yard:
     def __init__(self, book):
         self.book = book
@@ -74,6 +91,7 @@ class Yard:
                 if added:
                     state['links'].append(record)
                     append_event(state, action, record['record'])
+                    reconcile_plan(state)
                 return record
             if action == 'label':
                 fields(data, {'order', 'line', 'code'})
